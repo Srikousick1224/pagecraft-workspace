@@ -43,6 +43,7 @@ const stamp = () => new Date().toISOString();
 
 function seedState() {
   const block = (type, content, extra = {}) => ({ id: uid("block"), type, content, ...extra });
+  const meetingDate = new Date().toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" });
   const pages = [
     { id: "home", title: "Welcome to Pagecraft", icon: "✦", parentId: null, teamspace: "Private", kind: "doc", createdAt: stamp(), updatedAt: stamp(), cover: "lavender", properties: { status: "Draft", category: "Getting started", tags: ["guide", "workspace"] }, comments: [], history: [], blocks: [
       block("callout", "A flexible space for your notes, projects, and the ideas between them.", { emoji: "✦" }),
@@ -61,7 +62,8 @@ function seedState() {
       block("callout", "A good workspace should make the next step obvious.", { emoji: "💡" }),
       block("h2", "Open questions"), block("paragraph", "What do we want to learn from our first group of users? Which workflows deserve a template?"),
     ] },
-    { id: "meeting", title: "Weekly team notes", icon: "🗒️", parentId: null, teamspace: "Private", kind: "doc", createdAt: stamp(), updatedAt: stamp(), cover: "blue", properties: { status: "Published", category: "Meetings", tags: ["weekly", "team"] }, comments: [], history: [], blocks: [
+    { id: "meeting-library", title: "My meetings", icon: "▤", parentId: null, teamspace: "Private", kind: "doc", createdAt: stamp(), updatedAt: stamp(), cover: null, properties: { status: "Active", category: "Meetings", tags: ["notes"] }, comments: [], history: [], blocks: [block("paragraph", "A home for meeting notes, decisions, and follow-ups.")] },
+    { id: "meeting", title: `Team sync @${meetingDate}`, icon: "📅", parentId: "meeting-library", teamspace: "Private", kind: "doc", createdAt: stamp(), updatedAt: stamp(), cover: null, properties: { event: "Team meeting", filedIn: "My meetings", date: meetingDate, attendees: "Empty", summary: "A focused team sync to align on current work, review open questions, and leave with clear next steps.", highlights: ["The new workspace flow is ready for a design review.", "Search and page navigation are the next polish priorities.", "Share a preview with the team after the review."] }, comments: [], history: [], blocks: [
       block("paragraph", `Week of ${new Date().toLocaleDateString(undefined, { month: "long", day: "numeric" })}`),
       block("h2", "Highlights"), block("bullet", "Shipped the first workspace shell"), block("bullet", "Collected feedback on page navigation"),
       block("h2", "Decisions"), block("todo", "Keep the starter experience simple and local-first", { checked: true }), block("todo", "Add a flexible task board alongside docs", { checked: false }),
@@ -92,9 +94,9 @@ function seedState() {
     tasks,
     trash: [],
     favorites: ["strategy", "tasks"],
-    theme: "light",
+    theme: "dark",
     settings: { compact: false, fullWidth: false },
-    ui: { activePageId: "home", sidebarCollapsed: false, collapsedTeamspaces: [], databaseView: "table", taskQuery: "", taskFilter: "all", taskSort: "due", calendarOffset: 0, modal: null },
+    ui: { activePageId: "meeting", sidebarCollapsed: false, collapsedTeamspaces: [], databaseView: "table", taskQuery: "", taskFilter: "all", taskSort: "due", calendarOffset: 0, meetingTab: "summary", modal: null },
   };
 }
 
@@ -182,8 +184,8 @@ function renderSidebar() {
       ${favorites.length ? `<div class="sidebar-section"><div class="section-label"><span>FAVORITES</span></div>${favorites.map(page => `<button class="side-nav favorite-row ${state.ui.activePageId === page.id ? "is-active" : ""}" data-action="navigate" data-id="${esc(page.id)}"><span class="nav-icon">${esc(page.icon || "⭐")}</span><span>${esc(page.title)}</span></button>`).join("")}</div>` : ""}
       <div class="sidebar-section workspace-pages">
         <div class="section-label"><span>PRIVATE</span><button class="tiny-icon" data-action="create-page" aria-label="Add private page">${ico("plus", 14)}</button></div>
-        ${navButton("home", "Welcome to Pagecraft", "page", state.ui.activePageId === "home")}
-        ${privatePages.filter(page => page.id !== "home").map(page => `<button class="side-nav page-nav ${state.ui.activePageId === page.id ? "is-active" : ""}" data-action="navigate" data-id="${esc(page.id)}"><span class="nav-icon">${esc(page.icon || "📄")}</span><span>${esc(page.title)}</span><span class="tiny-icon nav-row-action" data-action="page-menu" data-id="${esc(page.id)}" aria-label="Page options">${ico("dots", 13)}</span></button>${pageTree(state.pages, page.id)}`).join("")}
+        ${navButton("home", "Getting started", "page", state.ui.activePageId === "home")}
+        ${privatePages.filter(page => page.id !== "home" && page.id !== "tasks" && !page.parentId).map(page => `<button class="side-nav page-nav ${state.ui.activePageId === page.id ? "is-active" : ""}" data-action="navigate" data-id="${esc(page.id)}"><span class="nav-icon">${esc(page.icon || "📄")}</span><span>${esc(page.title)}</span><span class="tiny-icon nav-row-action" data-action="page-menu" data-id="${esc(page.id)}" aria-label="Page options">${ico("dots", 13)}</span></button>${pageTree(state.pages, page.id)}`).join("")}
         <button class="side-nav new-page-row" data-action="create-page"><span class="nav-icon">${ico("plus", 15)}</span><span>Add a page</span></button>
       </div>
       <div class="sidebar-section">
@@ -205,11 +207,16 @@ function pageCrumbs(page) {
 }
 function renderTopbar() {
   const page = activePage();
+  const edited = page?.updatedAt ? new Date(page.updatedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "today";
+  const favorite = page && state.favorites.includes(page.id);
   return `<header class="topbar">
-    <button class="icon-button mobile-menu" data-action="toggle-sidebar" aria-label="Open navigation">${ico("menu", 18)}</button>
+    <button class="icon-button sidebar-toggle" data-action="toggle-sidebar" aria-label="Toggle sidebar">${ico("menu", 18)}</button>
     <div class="breadcrumbs">${page ? pageCrumbs(page) : `<span class="crumb is-current">${state.ui.activePageId === "tasks" ? "Inbox" : state.ui.activePageId}</span>`}</div>
     <div class="topbar-spacer"></div>
-    <span class="save-indicator"><span class="save-dot"></span>All changes saved</span>
+    <span class="save-indicator"><span class="save-dot"></span>Edited ${edited}</span>
+    <button class="icon-button top-action" data-action="favorite-page" aria-label="${favorite ? "Remove from" : "Add to"} favorites" title="${favorite ? "Remove from" : "Add to"} favorites">${ico("star", 16)}</button>
+    <button class="icon-button top-action" data-action="comments" aria-label="Comments" title="Comments">${ico("comment", 16)}</button>
+    <button class="top-share" data-action="share">Share</button>
     <button class="icon-button top-search" data-action="search" aria-label="Search">${ico("search", 17)}</button>
     <button class="top-avatar" data-action="user-menu" aria-label="Open account menu">${esc(state.profile.initials || "SR")}</button>
   </header>`;
@@ -264,22 +271,45 @@ function renderBlock(block) {
 }
 function renderProperties(page) {
   const props = page.properties || (page.properties = {});
+  if (page.id === "meeting") return `<div class="meeting-properties" aria-label="Meeting properties">
+    <div class="meeting-property"><span class="meeting-property-icon">${ico("calendar", 14)}</span><div><small>Event</small><strong>${esc(props.event || "Team meeting")}</strong></div></div>
+    <button class="meeting-property meeting-property-link" data-action="navigate" data-id="meeting-library"><span class="meeting-property-icon">${ico("page", 14)}</span><div><small>Filed in</small><strong>${esc(props.filedIn || "My meetings")}</strong></div></button>
+    <div class="meeting-property"><span class="meeting-property-icon">${ico("clock", 14)}</span><div><small>Date</small><strong>${esc(props.date || "Add a date")}</strong></div></div>
+    <div class="meeting-property"><span class="meeting-property-icon">${ico("comment", 14)}</span><div><small>Attendees</small><strong>${esc(props.attendees || "Empty")}</strong></div></div>
+  </div>`;
   return `<div class="doc-properties">
     <div class="property-item"><span class="property-label">Status</span><select class="property-select" data-action="page-property" data-key="status" aria-label="Page status"><option ${props.status === "Draft" ? "selected" : ""}>Draft</option><option ${props.status === "In progress" ? "selected" : ""}>In progress</option><option ${props.status === "Published" ? "selected" : ""}>Published</option></select></div>
     <div class="property-item"><span class="property-label">Type</span><button class="property-pill category-pill" data-action="edit-category">${esc(props.category || "Add a type")}</button></div>
     <div class="property-item"><span class="property-label">Tags</span><div class="tag-list">${(props.tags || []).map(tag => `<span class="tag-chip">${esc(tag)}</span>`).join("")}<button class="tag-add" data-action="add-tag" aria-label="Add tag">${ico("plus", 12)}</button></div></div>
   </div>`;
 }
+function renderMeetingTabs() {
+  const active = state.ui.meetingTab || "summary";
+  return `<div class="meeting-tabs" role="tablist" aria-label="Meeting sections">
+    <button class="meeting-tab ${active === "summary" ? "is-active" : ""}" role="tab" aria-selected="${active === "summary"}" data-action="meeting-tab" data-tab="summary">${ico("spark", 14)}Summary</button>
+    <button class="meeting-tab ${active === "notes" ? "is-active" : ""}" role="tab" aria-selected="${active === "notes"}" data-action="meeting-tab" data-tab="notes">${ico("page", 14)}Notes</button>
+    <button class="meeting-tab ${active === "transcript" ? "is-active" : ""}" role="tab" aria-selected="${active === "transcript"}" data-action="meeting-tab" data-tab="transcript">${ico("list", 14)}Transcript</button>
+  </div>`;
+}
+function renderMeetingContent(page) {
+  const active = state.ui.meetingTab || "summary";
+  if (active === "notes") return `<section class="block-editor meeting-notes" aria-label="Meeting notes">${(page.blocks || []).map(renderBlock).join("")}<button class="add-block-button" data-action="add-block" data-after="${esc((page.blocks || []).at(-1)?.id || "")}"><span>+</span> Add a block</button></section>`;
+  if (active === "transcript") return `<section class="transcript-empty"><span class="transcript-icon">${ico("calendar", 24)}</span><h2>No transcript captured</h2><p>Meeting notes are ready when you are. Add a note or switch back to the summary.</p><button class="button button-secondary" data-action="meeting-tab" data-tab="notes">Open notes ${ico("arrow", 14)}</button></section>`;
+  const props = page.properties || {};
+  const highlights = Array.isArray(props.highlights) ? props.highlights : [];
+  return `<section class="meeting-summary"><div class="summary-label">MEETING SUMMARY</div><p class="summary-intro">${esc(props.summary || "Add a short summary for this meeting.")}</p><div class="summary-rule"></div><div class="summary-section-heading"><span>Key takeaways</span><span>${highlights.length} points</span></div><ul class="takeaway-list">${highlights.map((item, index) => `<li><span class="takeaway-index">0${index + 1}</span><span>${esc(item)}</span></li>`).join("") || `<li class="takeaway-empty">Add notes to capture the important points.</li>`}</ul><div class="summary-footer"><span class="summary-dot"></span> Everything from this meeting stays in your workspace</div></section>`;
+}
 function renderDoc(page) {
   const edited = page.updatedAt ? new Date(page.updatedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "just now";
+  const meeting = page.id === "meeting";
   return `<main class="doc-scroll ${state.settings.fullWidth ? "is-wide" : ""}">
     ${page.cover ? `<div class="page-cover cover-${esc(page.cover)}"><button class="cover-button" data-action="change-cover">${ico("spark", 14)} Change cover</button><span class="cover-orb"></span></div>` : ""}
-    <div class="doc-container">
+    <div class="doc-container ${meeting ? "meeting-document" : ""}">
       <div class="doc-toolbar"><span class="doc-space-label"><span class="space-dot ${page.teamspace === "Design" ? "dot-rose" : "dot-indigo"}"></span>${esc(page.teamspace || "Private")}</span><span class="doc-toolbar-sep">·</span><span class="edited-label">Edited ${edited}</span><span class="toolbar-spacer"></span><button class="doc-toolbar-button" data-action="history">${ico("clock", 15)}<span>History</span></button><button class="doc-toolbar-button" data-action="comments">${ico("comment", 15)}<span>${(page.comments || []).length || "Comment"}</span></button><button class="doc-toolbar-button" data-action="share">${ico("external", 15)}<span>Share</span></button><button class="icon-button doc-menu-button" data-action="page-menu" data-id="${esc(page.id)}" aria-label="Page menu">${ico("dots", 17)}</button></div>
       <div class="doc-title-area"><button class="doc-page-icon" data-action="icon-picker" aria-label="Change page icon">${esc(page.icon || "📄")}</button><input class="page-title-input" value="${esc(page.title)}" aria-label="Page title" maxlength="140" /></div>
       ${renderProperties(page)}
-      <div class="doc-divider"></div>
-      <section class="block-editor" aria-label="Document content">${(page.blocks || []).map(renderBlock).join("")}<button class="add-block-button" data-action="add-block" data-after="${esc((page.blocks || []).at(-1)?.id || "")}"><span>+</span> Add a block</button></section>
+      ${meeting ? renderMeetingTabs() : `<div class="doc-divider"></div>`}
+      ${meeting ? renderMeetingContent(page) : `<section class="block-editor" aria-label="Document content">${(page.blocks || []).map(renderBlock).join("")}<button class="add-block-button" data-action="add-block" data-after="${esc((page.blocks || []).at(-1)?.id || "")}"><span>+</span> Add a block</button></section>`}
       <div class="doc-end-note"><span>↵</span> Type <kbd>/</kbd> for blocks <span class="end-dot">·</span> Your changes stay on this device</div>
     </div>
   </main>`;
@@ -513,6 +543,7 @@ function onClick(event) {
     return;
   }
   if (action === "toggle-sidebar") { state.ui.sidebarCollapsed = !state.ui.sidebarCollapsed; render(); return; }
+  if (action === "meeting-tab") { state.ui.meetingTab = button.dataset.tab || "summary"; persist(); render(); return; }
   if (action === "navigate") { navToPage(id); return; }
   if (action === "search") { activateModal("search"); return; }
   if (action === "create-page") { activateModal("create-page", { parentId: button.dataset.parent || null, teamspace: button.dataset.teamspace || "Private" }); return; }
